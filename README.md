@@ -1,43 +1,45 @@
 # dictate
 
-Global-hotkey dictation overlay for Windows, backed by
-[NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp) live streaming.
+Press a hotkey anywhere in Windows, speak, and press it again. Your words land in the app you were using.
 
-Press the hotkey (default `Ctrl+Alt+D`) anywhere: a small always-on-top
-window (never focus-stealing) appears at the bottom of the screen showing
-the live transcript while you speak. Press it again (or left-click the
-tray icon) to stop; the final transcript is put on the clipboard and
-pasted with `Ctrl+V` into the app that had focus. Right-click the tray
-icon to start/stop or quit.
+While you talk, a small window at the bottom of the screen shows the transcript live. It never takes focus, so your cursor stays where it was. Speech recognition runs on your own machine through [NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp), so your voice isn't sent to a transcription service.
 
-## Installation
+It is written in Rust, and its only direct dependency is the `windows` crate.
 
-See [INSTALL.md](INSTALL.md). Short version:
+## Using it
+
+1. Press `Ctrl+Alt+D` and start speaking.
+2. Press it again, or left-click the tray icon, to stop.
+3. dictate pastes the text into the focused app, then puts your old clipboard text back.
+
+Right-click the tray icon to start, stop or quit.
+
+## Install
+
+[INSTALL.md](INSTALL.md) covers a fresh Windows machine from start to finish, including the pitfalls that cost me real time. If you already have Rust and MinGW:
 
 ```powershell
-# 1. Build (Rust + MinGW, see INSTALL.md for toolchain details)
 cargo build --release
-
-# 2. Install the nemo-speech engine
 irm https://github.com/NVIDIA/NeMo-Speech.cpp/raw/main/scripts/install.ps1 | iex
-
-# 3. Download the model (see progress; ~700 MB)
 nemo-speech pull nemotron-3.5
 ```
 
-## Configuration
+The last command downloads a speech model of about 700 MB.
 
-| Setting  | Env var           | CLI arg        | Default       |
-| -------- | ----------------- | -------------- | ------------- |
-| Language | `DICTATE_LANG`    | first argument | `auto`        |
-| Hotkey   | `DICTATE_HOTKEY`  | second arg     | `ctrl+alt+d`  |
-| Settle   | `DICTATE_SETTLE_MS` | —            | `120` ms      |
+## Settings
 
-Hotkey examples: `ctrl+shift+d`, `f9`, `alt+f2`, `win+d`. A bare letter
-or digit is rejected (it would fire on normal typing).
+| Setting | Environment variable | Argument | Default |
+| :-- | :-- | :-- | :-- |
+| Language | `DICTATE_LANG` | first | `auto` |
+| Hotkey | `DICTATE_HOTKEY` | second | `ctrl+alt+d` |
+| Quiet time that ends a session, 20 to 2000 ms | `DICTATE_SETTLE_MS` | none | `120` |
 
-The engine binary is resolved as: `NEMO_SPEECH_EXE` env var, then
-`%LOCALAPPDATA%\Programs\NeMoSpeech\bin\nemo-speech.exe`, then `nemo-speech.exe`
-on `PATH`.
+Hotkeys such as `ctrl+shift+d`, `f9` and `alt+f2` work. A bare letter or digit is rejected, because it would fire while you type.
 
-`DICTATE_SETTLE_MS` is the quiet window that ends a session (20–2000 ms).
+dictate looks for the speech engine in `NEMO_SPEECH_EXE`, then in `%LOCALAPPDATA%\Programs\NeMoSpeech\bin`, then on your `PATH`.
+
+## How it works
+
+- **Live text from a program that won't pipe it.** The engine only prints partial results to a real terminal, and it rewrites lines in place. dictate gives it a hidden console and reads that console's screen buffer (`console.rs`).
+- **A recording as a safety net.** dictate records the microphone itself from the moment you press the hotkey. If the live engine returns nothing, it transcribes the whole recording instead (`session.rs`).
+- **A hotkey other apps can't swallow.** It uses a low-level keyboard hook, with `RegisterHotKey` as the fallback (`hotkey.rs`).
